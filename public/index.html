@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MM Simulator - Real Exchange Data</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f; --bg2: #111118; --bg3: #1a1a24;
+      --border: #2a2a3a; --text: #f0f0f0; --text2: #888;
+      --green: #00ff88; --red: #ff4466; --blue: #4488ff;
+      --purple: #aa66ff; --orange: #ff9944; --cyan: #00ddff;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+    .container { max-width: 1800px; margin: 0 auto; padding: 12px; }
+    
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo h1 { font-size: 18px; }
+    .logo span { color: var(--text2); font-size: 11px; }
+    .status { font-size: 11px; color: var(--green); }
+    
+    .grid { display: grid; grid-template-columns: 320px 1fr 320px; gap: 12px; }
+    
+    .card { background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .card-header { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .card-body { padding: 8px; }
+    
+    /* Exchange Prices */
+    .ex-row { display: grid; grid-template-columns: 90px 70px 70px 70px 50px; padding: 6px 10px; font-size: 11px; font-family: 'JetBrains Mono', monospace; border-bottom: 1px solid var(--border); }
+    .ex-row.header { color: var(--text2); font-size: 9px; text-transform: uppercase; }
+    .ex-row .name { font-weight: 600; }
+    .ex-row .bid { color: var(--green); }
+    .ex-row .ask { color: var(--red); }
+    .ex-row .type { font-size: 9px; padding: 2px 6px; border-radius: 4px; }
+    .ex-row .type.CEX { background: rgba(68,136,255,0.2); color: var(--blue); }
+    .ex-row .type.DEX { background: rgba(170,102,255,0.2); color: var(--purple); }
+    
+    /* Aggregated Orderbook */
+    .ob-row { display: grid; grid-template-columns: 80px 60px 70px 70px; padding: 4px 10px; font-size: 10px; font-family: 'JetBrains Mono', monospace; position: relative; }
+    .ob-row .bar { position: absolute; top: 0; bottom: 0; right: 0; opacity: 0.15; }
+    .ob-row.bid .bar { background: var(--green); }
+    .ob-row.ask .bar { background: var(--red); }
+    .ob-row.bid .price { color: var(--green); font-weight: 600; }
+    .ob-row.ask .price { color: var(--red); font-weight: 600; }
+    .ob-row.mm { background: rgba(255,153,68,0.1); }
+    .spread-row { padding: 10px; text-align: center; background: var(--bg2); }
+    .spread-row .price { font-size: 20px; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+    .spread-row .info { font-size: 10px; color: var(--text2); margin-top: 4px; }
+    
+    /* Arbitrage */
+    .arb-card { border-color: var(--orange); }
+    .arb-opp { padding: 10px; border-bottom: 1px solid var(--border); }
+    .arb-profit { font-size: 18px; font-weight: 700; color: var(--orange); font-family: 'JetBrains Mono', monospace; }
+    .arb-flow { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; }
+    .arb-flow span { padding: 4px 8px; background: var(--bg2); border-radius: 4px; }
+    .arb-flow .arrow { background: none; color: var(--orange); }
+    .no-arb { padding: 20px; text-align: center; color: var(--text2); font-size: 12px; }
+    
+    /* Charts */
+    .chart-container { height: 160px; padding: 8px; }
+    
+    /* Bots */
+    .bots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 8px; }
+    .bot { background: var(--bg2); border-radius: 8px; padding: 10px; border-left: 3px solid var(--blue); }
+    .bot-header { display: flex; justify-content: space-between; margin-bottom: 8px; }
+    .bot-name { font-size: 12px; font-weight: 600; }
+    .bot-strategy { font-size: 10px; color: var(--text2); }
+    .bot-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+    .bot-stat { font-size: 10px; }
+    .bot-stat .label { color: var(--text2); }
+    .bot-stat .value { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+    .bot-stat .value.green { color: var(--green); }
+    .bot-stat .value.red { color: var(--red); }
+    .bot-remove { background: none; border: none; color: var(--red); cursor: pointer; font-size: 12px; }
+    
+    /* Controls */
+    .controls { padding: 12px; }
+    .controls select, .controls input, .controls button { width: 100%; padding: 8px; margin-bottom: 6px; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 12px; }
+    .controls button { background: var(--blue); border: none; cursor: pointer; font-weight: 600; }
+    .controls button:hover { opacity: 0.9; }
+    .controls button.danger { background: var(--red); }
+    .controls .desc { font-size: 10px; color: var(--text2); margin-bottom: 8px; }
+    
+    /* Trades */
+    .trades { max-height: 200px; overflow-y: auto; }
+    .trade { display: grid; grid-template-columns: 50px 1fr 50px; padding: 4px 10px; font-size: 10px; font-family: 'JetBrains Mono', monospace; border-bottom: 1px solid var(--border); }
+    .trade.buy { color: var(--green); }
+    .trade.sell { color: var(--red); }
+    .trade .time { color: var(--text2); }
+
+    @media (max-width: 1200px) { .grid { grid-template-columns: 1fr; } .bots-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">
+        <div>🤖</div>
+        <div><h1>MM Simulator</h1><span>Real CEX/DEX Data • 1s updates</span></div>
+      </div>
+      <div class="status" id="status">Connecting...</div>
+    </header>
+    
+    <div class="grid">
+      <!-- Left: Exchange Prices + Orderbook -->
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-header">📡 Live Exchange Prices</div>
+          <div class="card-body" style="padding:0">
+            <div class="ex-row header"><div>Exchange</div><div>Bid</div><div>Ask</div><div>Spread</div><div>Type</div></div>
+            <div id="exchanges"></div>
+          </div>
+        </div>
+        
+        <div class="card">
+          <div class="card-header">📚 Aggregated Orderbook</div>
+          <div class="card-body" style="padding:0">
+            <div id="asks"></div>
+            <div class="spread-row">
+              <div class="price" id="midPrice">$--</div>
+              <div class="info">Best Bid/Ask Spread: <span id="spreadPct">--%</span></div>
+            </div>
+            <div id="bids"></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Center: Charts + Bots -->
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-header">📈 Market Price</div>
+          <div class="chart-container"><canvas id="priceChart"></canvas></div>
+        </div>
+        
+        <div class="card arb-card" style="margin-bottom:12px">
+          <div class="card-header">⚡ Arbitrage Opportunities</div>
+          <div id="arbitrage"></div>
+        </div>
+        
+        <div class="card">
+          <div class="card-header">🤖 MM Bots Performance</div>
+          <div class="chart-container"><canvas id="pnlChart"></canvas></div>
+          <div class="bots-grid" id="bots"></div>
+        </div>
+      </div>
+      
+      <!-- Right: Controls + Trades -->
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-header">➕ Add Bot</div>
+          <div class="controls">
+            <select id="strategySelect"><option value="">Select Strategy...</option></select>
+            <div class="desc" id="strategyDesc"></div>
+            <div id="params"></div>
+            <button onclick="addBot()">Add Bot</button>
+            <button class="danger" onclick="resetAll()">Reset All</button>
+          </div>
+        </div>
+        
+        <div class="card">
+          <div class="card-header">📜 Recent Trades</div>
+          <div class="trades" id="trades"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const colors = { crossExchange: '#ff9944', grid: '#00ff88', avellanedaStoikov: '#4488ff', dexLP: '#aa66ff', inventorySkew: '#00ddff' };
+    let priceChart, pnlChart, strategies = [];
+    
+    function initCharts() {
+      const opts = { responsive: true, maintainAspectRatio: false, animation: { duration: 0 }, plugins: { legend: { display: false } },
+        scales: { x: { display: false }, y: { grid: { color: '#2a2a3a' }, ticks: { color: '#888', font: { size: 10 } } } } };
+      priceChart = new Chart(document.getElementById('priceChart'), { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#fff', borderWidth: 2, pointRadius: 0, tension: 0.3 }] }, options: opts });
+      pnlChart = new Chart(document.getElementById('pnlChart'), { type: 'bar', data: { labels: [], datasets: [{ data: [], backgroundColor: [] }] },
+        options: { ...opts, indexAxis: 'y', scales: { x: { grid: { color: '#2a2a3a' }, ticks: { color: '#888', callback: v => (v>=0?'+':'')+v.toFixed(2)+'%' } }, y: { grid: { display: false }, ticks: { color: '#888', font: { size: 10 } } } } } });
+    }
+    
+    function updateUI(data) {
+      document.getElementById('status').textContent = `Live • $${data.marketPrice?.toFixed(4) || '--'} • ${data.stats?.totalTrades || 0} trades`;
+      
+      // Exchanges
+      const exHtml = Object.entries(data.exchanges || {}).sort((a,b) => a[1].ask - b[1].ask).map(([n, e]) => `
+        <div class="ex-row"><div class="name">${n}</div><div class="bid">${e.bid?.toFixed(4)}</div><div class="ask">${e.ask?.toFixed(4)}</div><div>${e.spread}%</div><div class="type ${e.type}">${e.type}</div></div>
+      `).join('');
+      document.getElementById('exchanges').innerHTML = exHtml || '<div style="padding:10px;color:#888">Loading...</div>';
+      
+      // Orderbook
+      const ob = data.aggregatedBook || { bids: [], asks: [] };
+      const maxSize = Math.max(...ob.bids.map(o=>o.size), ...ob.asks.map(o=>o.size), 1);
+      
+      document.getElementById('asks').innerHTML = ob.asks.slice(0,10).reverse().map(o => `
+        <div class="ob-row ask ${o.isBot?'mm':''}"><div class="bar" style="width:${o.size/maxSize*100}%"></div><div>${o.exchange}</div><div>${o.type}</div><div>${o.size?.toFixed(1)}</div><div class="price">${o.price?.toFixed(4)}</div></div>
+      `).join('');
+      
+      document.getElementById('bids').innerHTML = ob.bids.slice(0,10).map(o => `
+        <div class="ob-row bid ${o.isBot?'mm':''}"><div class="bar" style="width:${o.size/maxSize*100}%"></div><div>${o.exchange}</div><div>${o.type}</div><div>${o.size?.toFixed(1)}</div><div class="price">${o.price?.toFixed(4)}</div></div>
+      `).join('');
+      
+      document.getElementById('midPrice').textContent = '$' + (data.marketPrice?.toFixed(4) || '--');
+      if (ob.bids[0] && ob.asks[0]) {
+        const spread = ((ob.asks[0].price - ob.bids[0].price) / ob.bids[0].price * 100).toFixed(4);
+        document.getElementById('spreadPct').textContent = spread + '%';
+      }
+      
+      // Arbitrage
+      const arbs = (data.arbitrage || []).slice(0, 3);
+      document.getElementById('arbitrage').innerHTML = arbs.length ? arbs.map(a => `
+        <div class="arb-opp">
+          <div class="arb-profit">+${a.profit}% ($${a.profitUsd}/SOL)</div>
+          <div class="arb-flow"><span>Buy @ ${a.buyAt} $${parseFloat(a.buyPrice).toFixed(4)}</span><span class="arrow">→</span><span>Sell @ ${a.sellAt} $${parseFloat(a.sellPrice).toFixed(4)}</span></div>
+        </div>
+      `).join('') : '<div class="no-arb">No arbitrage opportunities detected</div>';
+      
+      // Price chart
+      if (data.priceHistory?.length) {
+        priceChart.data.labels = data.priceHistory.map(p => new Date(p.time));
+        priceChart.data.datasets[0].data = data.priceHistory.map(p => p.price);
+        priceChart.update('none');
+      }
+      
+      // Bots
+      const bots = data.bots || [];
+      document.getElementById('bots').innerHTML = bots.map(b => {
+        const pnl = b.pnl || {};
+        const pnlClass = pnl.pnl >= 0 ? 'green' : 'red';
+        return `
+          <div class="bot" style="border-color:${colors[b.strategy]||'#888'}">
+            <div class="bot-header">
+              <div><div class="bot-name">${b.id}</div><div class="bot-strategy">${b.strategyName}</div></div>
+              <button class="bot-remove" onclick="removeBot('${b.id}')">✕</button>
+            </div>
+            <div class="bot-stats">
+              <div class="bot-stat"><div class="label">PnL</div><div class="value ${pnlClass}">${pnl.pnl>=0?'+':''}$${pnl.pnl?.toFixed(2)}</div></div>
+              <div class="bot-stat"><div class="label">PnL%</div><div class="value ${pnlClass}">${pnl.pnlPercent>=0?'+':''}${pnl.pnlPercent?.toFixed(3)}%</div></div>
+              <div class="bot-stat"><div class="label">Inventory</div><div class="value">${pnl.inventory?.toFixed(2)}</div></div>
+              <div class="bot-stat"><div class="label">Trades</div><div class="value">${pnl.trades}</div></div>
+            </div>
+          </div>
+        `;
+      }).join('') || '<div style="padding:20px;text-align:center;color:#888">No bots</div>';
+      
+      // PnL chart
+      pnlChart.data.labels = bots.map(b => b.strategyName);
+      pnlChart.data.datasets[0].data = bots.map(b => b.pnl?.pnlPercent || 0);
+      pnlChart.data.datasets[0].backgroundColor = bots.map(b => (b.pnl?.pnl || 0) >= 0 ? '#00ff88' : '#ff4466');
+      pnlChart.update('none');
+      
+      // Trades
+      const trades = (data.trades || []).slice(-30).reverse();
+      document.getElementById('trades').innerHTML = trades.map(t => `
+        <div class="trade ${t.side}"><span class="time">${new Date(t.time).toLocaleTimeString()}</span><span>${t.side.toUpperCase()} ${t.size?.toFixed(2)} @ ${t.price?.toFixed(4)}</span><span>${t.exchange||''}</span></div>
+      `).join('') || '<div style="padding:20px;text-align:center;color:#888">No trades yet</div>';
+      
+      // Strategies
+      if (data.strategies && !strategies.length) {
+        strategies = data.strategies;
+        document.getElementById('strategySelect').innerHTML = '<option value="">Select Strategy...</option>' + strategies.map(s => `<option value="${s.key}">${s.name}</option>`).join('');
+      }
+    }
+    
+    document.getElementById('strategySelect').onchange = function() {
+      const s = strategies.find(x => x.key === this.value);
+      document.getElementById('strategyDesc').textContent = s?.description || '';
+      document.getElementById('params').innerHTML = s ? Object.entries(s.defaultParams).map(([k,v]) => `<input type="number" id="p_${k}" placeholder="${k}" value="${v}" step="any">`).join('') : '';
+    };
+    
+    async function addBot() {
+      const strategy = document.getElementById('strategySelect').value;
+      if (!strategy) return alert('Select strategy');
+      const s = strategies.find(x => x.key === strategy);
+      const params = {};
+      Object.keys(s.defaultParams).forEach(k => { const el = document.getElementById(`p_${k}`); if (el) params[k] = parseFloat(el.value); });
+      await fetch('/api/bot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy, params }) });
+    }
+    
+    async function removeBot(id) { await fetch(`/api/bot/${id}`, { method: 'DELETE' }); }
+    async function resetAll() { if (confirm('Reset?')) await fetch('/api/reset', { method: 'POST' }); }
+    
+    function connect() {
+      const ws = new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}`);
+      ws.onmessage = e => updateUI(JSON.parse(e.data));
+      ws.onclose = () => setTimeout(connect, 2000);
+      ws.onerror = () => ws.close();
+    }
+    
+    async function poll() {
+      try { const r = await fetch('/api/state'); updateUI(await r.json()); } catch(e) {}
+    }
+    
+    initCharts();
+    connect();
+    poll();
+    setInterval(poll, 2000);
+  </script>
+</body>
+</html>
